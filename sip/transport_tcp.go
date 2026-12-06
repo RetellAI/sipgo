@@ -213,7 +213,10 @@ func (t *TransportTCP) readConnection(conn *TCPConnection, laddr string, raddr s
 
 		// Check is keep alive
 		datalen := len(data)
-		if datalen <= 4 {
+		// RFC 5626 section 3.5.1 puts a keep alive between messages. A read is
+		// whatever TCP chose to deliver, so a CRLF ending a line of a message can
+		// arrive alone; only an idle parser can be between messages.
+		if datalen <= 4 && par.state == stateStartLine && par.Buffer().Len() == 0 {
 			// One or 2 CRLF
 			// https://datatracker.ietf.org/doc/html/rfc5626#section-3.5.1
 			if len(bytes.Trim(data, "\r\n")) == 0 {
@@ -232,10 +235,8 @@ func (t *TransportTCP) readConnection(conn *TCPConnection, laddr string, raddr s
 		// TODO fallback to parseFull if message size limit is set
 
 		// t.log.Debug().Str("raddr", raddr).Str("data", string(data)).Msg("new message")
-		if err := t.parseStream(par, data, raddr, handler); errors.Is(err, ErrMessageTooLarge) {
-			// The parser could not frame a message within the size limit, so there
-			// is no boundary left to resync on. Reading on would only let the peer
-			// repeat it, so close the connection instead.
+		if err := t.parseStream(par, data, raddr, handler); err != nil {
+			// A framing error leaves no message boundary to resync on, so close the connection.
 			return
 		}
 	}
@@ -252,7 +253,7 @@ func (t *TransportTCP) parseStream(par *ParserStream, data []byte, src string, h
 		if err == ErrParseSipPartial {
 			return nil
 		}
-		t.log.Error("failed to parse", "error", err, "data", string(data))
+		t.log.Error("failed to parse", "error", err.Error(), "raddr", src, "bytes", len(data))
 		return err
 	}
 	return nil
