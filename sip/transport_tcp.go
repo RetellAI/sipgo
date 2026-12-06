@@ -253,7 +253,7 @@ func (t *TransportTCP) parseStream(par *ParserStream, data []byte, src string, h
 		if err == ErrParseSipPartial {
 			return nil
 		}
-		t.log.Error("failed to parse", "error", err, "data", string(data))
+		t.log.Error("failed to parse", "error", err.Error(), "raddr", src, "bytes", len(data))
 		return err
 	}
 	return nil
